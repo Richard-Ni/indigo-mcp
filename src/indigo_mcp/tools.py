@@ -739,6 +739,84 @@ TOOLS = [
             "required": ["agent_device"],
         },
     ),
+    # ── Scripting Agent ─────────────────────────────────────────────────
+    Tool(
+        name="indigo_script_upload",
+        description="Upload a JavaScript script to the INDIGO Scripting Agent and persist it. The script is stored under the given name, can be executed later with indigo_script_execute, and survives server restart.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "agent_device": {"type": "string", "description": "Scripting Agent device name (default: 'Scripting Agent')"},
+                "name": {"type": "string", "description": "Script name (shown in EXECUTE_SCRIPT switch labels)"},
+                "script": {"type": "string", "description": "JavaScript source code of the script"},
+            },
+            "required": ["agent_device", "name", "script"],
+        },
+    ),
+    Tool(
+        name="indigo_script_list",
+        description="List all scripts stored on the INDIGO Scripting Agent: names, slot property names, and content length (or full content with include_content).",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "agent_device": {"type": "string", "description": "Scripting Agent device name"},
+                "include_content": {"type": "boolean", "description": "Include full script source in the response (default: false)", "default": False},
+            },
+            "required": ["agent_device"],
+        },
+    ),
+    Tool(
+        name="indigo_script_execute",
+        description="Execute a previously uploaded script by name on the INDIGO Scripting Agent and wait for its completion state (Busy -> Ok/Alert). For long-running sequences use indigo_script_monitor afterwards to track progress.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "agent_device": {"type": "string", "description": "Scripting Agent device name"},
+                "name": {"type": "string", "description": "Name of the stored script to execute"},
+                "timeout": {"type": "number", "description": "Seconds to wait for completion state (default: 10)", "default": 10},
+            },
+            "required": ["agent_device", "name"],
+        },
+    ),
+    Tool(
+        name="indigo_script_run",
+        description="Run an inline JavaScript snippet on the INDIGO Scripting Agent without storing it. Use for one-off commands or to launch a Sequencer.js sequence directly. State returns Busy -> Ok/Alert; long-running sequences keep running after Ok (track with indigo_script_monitor).",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "agent_device": {"type": "string", "description": "Scripting Agent device name"},
+                "script": {"type": "string", "description": "JavaScript source code to execute"},
+                "timeout": {"type": "number", "description": "Seconds to wait for completion state (default: 10)", "default": 10},
+            },
+            "required": ["agent_device", "script"],
+        },
+    ),
+    Tool(
+        name="indigo_script_delete",
+        description="Delete a stored script from the INDIGO Scripting Agent by name.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "agent_device": {"type": "string", "description": "Scripting Agent device name"},
+                "name": {"type": "string", "description": "Name of the stored script to delete"},
+            },
+            "required": ["agent_device", "name"],
+        },
+    ),
+    Tool(
+        name="indigo_script_monitor",
+        description="Monitor script execution on the Scripting Agent for a duration: collects EXECUTE_SCRIPT state changes, all server message lines (script logs via indigo_send_message), and optionally additional watched property updates. Returns the state/message trace as JSON.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "agent_device": {"type": "string", "description": "Scripting Agent device name"},
+                "name": {"type": "string", "description": "Script name to monitor (informational; state updates are per-EXECUTE_SCRIPT property). Empty = monitor all"},
+                "timeout": {"type": "number", "description": "Total monitoring duration in seconds (default: 30)", "default": 30},
+                "watch": {"type": "string", "description": "Comma-separated property names to collect updates for (e.g. 'CCD_EXPOSURE,CCD_TEMPERATURE')", "default": ""},
+            },
+            "required": ["agent_device"],
+        },
+    ),
 ]
 # ── Tool handlers ───────────────────────────────────────────────────────────
 
@@ -806,6 +884,13 @@ async def handle_tool(
         "indigo_mount_agent_slew_rate": _handle_mount_agent_slew_rate,
         "indigo_mount_agent_move": _handle_mount_agent_move,
         "indigo_mount_agent_stop": _handle_mount_agent_stop,
+        # ── Scripting Agent ──
+        "indigo_script_upload": _handle_script_upload,
+        "indigo_script_list": _handle_script_list,
+        "indigo_script_execute": _handle_script_execute,
+        "indigo_script_run": _handle_script_run,
+        "indigo_script_delete": _handle_script_delete,
+        "indigo_script_monitor": _handle_script_monitor,
     }
 
     handler = handlers.get(tool_name)
@@ -1371,3 +1456,195 @@ async def _wait_for_property(
             if msg.state != PropertyState.BUSY:
                 break
     return results
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# Scripting Agent handlers
+# ═══════════════════════════════════════════════════════════════════════
+#
+# Protocol reference (INDIGO agent_scripting, Duktape JS engine):
+#   AGENT_SCRIPTING_ADD_SCRIPT     (text, NAME+SCRIPT)  upload & persist script
+#   AGENT_SCRIPTING_SCRIPT_%d      (text, NAME+SCRIPT)  stored script slot
+#   AGENT_SCRIPTING_EXECUTE_SCRIPT (switch, one per slot; item name = slot
+#                                   property name, label = script name)
+#   AGENT_SCRIPTING_RUN_SCRIPT     (text, SCRIPT)       run inline snippet
+#   AGENT_SCRIPTING_DELETE_SCRIPT  (text, NAME)         delete stored script
+# Execution is synchronous: state goes Busy -> Ok/Alert when the script
+# body returns. Event-driven scripts (Sequencer.js style) keep running in
+# the background afterwards; track them with indigo_script_monitor.
+
+SCRIPTING_AGENT_SCRIPT_PREFIX = "AGENT_SCRIPTING_SCRIPT_"
+
+
+async def _script_wait_state(
+    client: IndigoClient,
+    device: str,
+    prop_name: str,
+    timeout: float = 10.0,
+) -> tuple[list[Property], list[str]]:
+    """Listen for a property until it leaves Busy (or timeout).
+
+    Returns (property updates, server message lines) so callers can
+    surface script errors reported via indigo_send_message.
+    """
+    props: list[Property] = []
+    messages: list[str] = []
+    async for msg in client.listen(timeout=timeout):
+        if isinstance(msg, Property):
+            if msg.device == device and msg.name == prop_name:
+                props.append(msg)
+                if msg.state != PropertyState.BUSY:
+                    break
+        elif isinstance(msg, str):
+            messages.append(msg)
+    return props, messages
+
+
+async def _handle_script_upload(client: IndigoClient, args: dict[str, Any]) -> str:
+    device = args["agent_device"]
+    name = args["name"]
+    script = args["script"]
+    await client.set_text(
+        device, "AGENT_SCRIPTING_ADD_SCRIPT", {"NAME": name, "SCRIPT": script}
+    )
+    states, messages = await _script_wait_state(
+        client, device, "AGENT_SCRIPTING_ADD_SCRIPT", timeout=10.0
+    )
+    # Locate the slot property assigned to this script.
+    slot = None
+    props = await client.request_and_collect(device=device, collect_timeout=3.0)
+    for p in props:
+        if p.name.startswith(SCRIPTING_AGENT_SCRIPT_PREFIX):
+            name_item = p.get_item("NAME")
+            if name_item and name_item.value == name:
+                slot = p.name
+                break
+    import json
+    return json.dumps({
+        "uploaded": name,
+        "slot": slot,
+        "states": [_fmt_property(p) for p in states],
+        "messages": messages,
+    }, indent=2)
+
+
+async def _handle_script_list(client: IndigoClient, args: dict[str, Any]) -> str:
+    device = args["agent_device"]
+    include_content = bool(args.get("include_content", False))
+    props = await client.request_and_collect(device=device, collect_timeout=3.0)
+    scripts = []
+    for p in props:
+        if p.name.startswith(SCRIPTING_AGENT_SCRIPT_PREFIX):
+            entry: dict[str, Any] = {"slot": p.name}
+            for item in p.items:
+                if item.name == "NAME":
+                    entry["name"] = item.value
+                elif item.name == "SCRIPT":
+                    if include_content:
+                        entry["script"] = item.value
+                    else:
+                        entry["script_length"] = len(item.value or "")
+            scripts.append(entry)
+    import json
+    return json.dumps({"count": len(scripts), "scripts": scripts}, indent=2)
+
+
+async def _handle_script_execute(client: IndigoClient, args: dict[str, Any]) -> str:
+    device = args["agent_device"]
+    name = args["name"]
+    timeout = float(args.get("timeout", 10.0))
+    # EXECUTE_SCRIPT switch items are named by slot property (AGENT_SCRIPTING_SCRIPT_%d)
+    # with the user script name as label — resolve by label.
+    props = await client.request_and_collect(
+        device=device, prop_name="AGENT_SCRIPTING_EXECUTE_SCRIPT", collect_timeout=3.0
+    )
+    target: str | None = None
+    for p in props:
+        if p.name != "AGENT_SCRIPTING_EXECUTE_SCRIPT":
+            continue
+        for item in p.items:
+            if item.label == name:
+                target = item.name
+                break
+    if target is None:
+        return (
+            f"Script '{name}' not found on '{device}'. "
+            "Use indigo_script_list to see stored scripts."
+        )
+    await client.set_switch(device, "AGENT_SCRIPTING_EXECUTE_SCRIPT", {target: True})
+    states, messages = await _script_wait_state(
+        client, device, "AGENT_SCRIPTING_EXECUTE_SCRIPT", timeout=timeout
+    )
+    import json
+    return json.dumps({
+        "executed": name,
+        "switch_item": target,
+        "states": [_fmt_property(p) for p in states],
+        "messages": messages,
+    }, indent=2)
+
+
+async def _handle_script_run(client: IndigoClient, args: dict[str, Any]) -> str:
+    device = args["agent_device"]
+    script = args["script"]
+    timeout = float(args.get("timeout", 10.0))
+    await client.set_text(device, "AGENT_SCRIPTING_RUN_SCRIPT", {"SCRIPT": script})
+    states, messages = await _script_wait_state(
+        client, device, "AGENT_SCRIPTING_RUN_SCRIPT", timeout=timeout
+    )
+    import json
+    return json.dumps({
+        "states": [_fmt_property(p) for p in states],
+        "messages": messages,
+    }, indent=2)
+
+
+async def _handle_script_delete(client: IndigoClient, args: dict[str, Any]) -> str:
+    device = args["agent_device"]
+    name = args["name"]
+    timeout = float(args.get("timeout", 10.0))
+    await client.set_text(device, "AGENT_SCRIPTING_DELETE_SCRIPT", {"NAME": name})
+    states, messages = await _script_wait_state(
+        client, device, "AGENT_SCRIPTING_DELETE_SCRIPT", timeout=timeout
+    )
+    import json
+    return json.dumps({
+        "deleted": name,
+        "states": [_fmt_property(p) for p in states],
+        "messages": messages,
+    }, indent=2)
+
+
+async def _handle_script_monitor(client: IndigoClient, args: dict[str, Any]) -> str:
+    device = args["agent_device"]
+    name = args.get("name", "")
+    timeout = float(args.get("timeout", 30.0))
+    watch = [p.strip() for p in args.get("watch", "").split(",") if p.strip()]
+    import json
+    import time
+    # Trigger a full enumeration so current state is pushed before we listen.
+    await client.get_properties(device=device)
+    states: list[dict[str, Any]] = []
+    watched: list[dict[str, Any]] = []
+    messages: list[str] = []
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        async for msg in client.listen(timeout=remaining):
+            if isinstance(msg, Property):
+                if msg.device == device:
+                    if msg.name == "AGENT_SCRIPTING_EXECUTE_SCRIPT":
+                        states.append(_fmt_property(msg))
+                    elif watch and msg.name in watch:
+                        watched.append(_fmt_property(msg))
+            elif isinstance(msg, str):
+                messages.append(msg)
+    return json.dumps({
+        "monitored_device": device,
+        "script": name or "(all scripts)",
+        "execute_states": states,
+        "messages": messages,
+        "watched_properties": watched,
+    }, indent=2)

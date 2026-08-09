@@ -52,6 +52,12 @@ indigo-mcp --host 192.168.1.100 --port 7624 --ws
 | `indigo_set_tracking` | Enable/disable mount tracking |
 | `indigo_move_focuser` | Move focuser by relative steps |
 | `indigo_set_filter` | Set filter wheel slot |
+| `indigo_script_upload` | Upload & persist a JavaScript script to the Scripting Agent |
+| `indigo_script_list` | List scripts stored on the Scripting Agent |
+| `indigo_script_execute` | Execute a stored script by name (waits for Busy→Ok/Alert) |
+| `indigo_script_run` | Run an inline JS snippet (e.g. launch a Sequencer.js sequence) |
+| `indigo_script_delete` | Delete a stored script |
+| `indigo_script_monitor` | Monitor script execution: state changes, log messages, watched properties |
 
 ## Project Structure
 

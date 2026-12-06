@@ -8,6 +8,7 @@ from typing import Any
 from mcp.types import Tool, TextContent
 
 from .client import IndigoClient
+from .mount_status import inspect_mount_status
 from .protocol import Property, PropertyState, parse_device_interface
 
 
@@ -74,6 +75,11 @@ TOOLS = [
             },
             "required": ["device", "name"],
         },
+    ),
+    Tool(
+        name="indigo_mount_status_report",
+        description="Read mount connection, coordinates, park, tracking and agent activity. Reports missing or abnormal telemetry; does not certify mechanical safety or authorize motion.",
+        inputSchema={"type": "object", "properties": {"agent_device": {"type": "string", "default": "Mount Agent"}}},
     ),
     Tool(
         name="indigo_set_switch",
@@ -829,6 +835,7 @@ async def handle_tool(
     handlers = {
         "indigo_list_devices": _handle_list_devices,
         "indigo_get_property": _handle_get_property,
+        "indigo_mount_status_report": _handle_mount_status_report,
         "indigo_set_switch": _handle_set_switch,
         "indigo_set_number": _handle_set_number,
         "indigo_set_text": _handle_set_text,
@@ -952,6 +959,11 @@ async def _handle_get_property(
     if not result:
         return f"Property '{name}' not found on device '{device}'"
     return json.dumps(result, indent=2)
+
+
+async def _handle_mount_status_report(client: IndigoClient, args: dict[str, Any]) -> str:
+    import json
+    return json.dumps(await inspect_mount_status(client, args.get("agent_device", "Mount Agent")), indent=2)
 
 
 async def _handle_set_switch(

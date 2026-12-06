@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import codecs
+import json
 import logging
 from typing import AsyncIterator
 
@@ -36,7 +38,8 @@ class IndigoClient:
         self.port = port
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
-        self._buffer = b""
+        self._buffer = ""
+        self._decoder = codecs.getincrementaldecoder("utf-8")()
 
     async def connect(self) -> None:
         """Open TCP connection to INDIGO server."""
@@ -116,27 +119,33 @@ class IndigoClient:
         if not self._reader:
             raise RuntimeError("Not connected")
 
+        decoder = json.JSONDecoder()
+        # INDIGO TCP sends consecutive JSON objects without line delimiters.
         while True:
+            self._buffer = self._buffer.lstrip()
+            if self._buffer:
+                try:
+                    _, end = decoder.raw_decode(self._buffer)
+                except json.JSONDecodeError:
+                    pass
+                else:
+                    message, self._buffer = self._buffer[:end], self._buffer[end:]
+                    result = parse_message(message)
+                    if isinstance(result, (Property, str)):
+                        yield result
+                    continue
             try:
-                line = await asyncio.wait_for(
-                    self._reader.readline(), timeout=timeout
-                )
+                chunk = await asyncio.wait_for(self._reader.read(65536), timeout=timeout)
             except asyncio.TimeoutError:
                 break
-
-            if not line:
-                break  # EOF
-
-            line_str = line.decode("utf-8").strip()
-            if not line_str:
-                continue
-
-            result = parse_message(line_str)
-            if result is not None:
-                if isinstance(result, str):
-                    yield result
-                else:
-                    yield result
+            if not chunk:
+                self._buffer += self._decoder.decode(b"", final=True)
+                if self._buffer.strip():
+                    raise ValueError("Incomplete INDIGO JSON message at EOF")
+                break
+            self._buffer += self._decoder.decode(chunk)
+            if len(self._buffer) > 16 * 1024 * 1024:
+                raise ValueError("INDIGO JSON message exceeds receive limit")
 
     async def request_and_collect(
         self,
@@ -150,7 +159,17 @@ class IndigoClient:
         """
         await self.get_properties(device=device, prop_name=prop_name)
         results: list[Property] = []
-        async for msg in self.listen(timeout=collect_timeout):
-            if isinstance(msg, Property):
-                results.append(msg)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + collect_timeout
+        messages = self.listen(timeout=collect_timeout)
+        try:
+            while (remaining := deadline - loop.time()) > 0:
+                try:
+                    msg = await asyncio.wait_for(anext(messages), remaining)
+                except (StopAsyncIteration, asyncio.TimeoutError):
+                    break
+                if isinstance(msg, Property) and (not device or msg.device == device) and (not prop_name or msg.name == prop_name):
+                    results.append(msg)
+        finally:
+            await messages.aclose()
         return results

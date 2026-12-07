@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 from typing import Any
+from weakref import WeakValueDictionary
 
-from mcp.types import Tool, TextContent
+from mcp.types import Tool, TextContent, ImageContent
 
+from .capture_preview import capture_preview
 from .client import IndigoClient
 from .mount_status import inspect_mount_status
 from .protocol import Property, PropertyState, parse_device_interface
@@ -168,6 +171,11 @@ TOOLS = [
             },
             "required": ["device", "exposure"],
         },
+    ),
+    Tool(
+        name="indigo_capture_preview",
+        description="Capture one CCD exposure and return its JPEG preview as image content.",
+        inputSchema={"type": "object", "properties": {"device": {"type": "string"}, "exposure": {"type": "number", "exclusiveMinimum": 0, "maximum": 600}}, "required": ["device", "exposure"]},
     ),
     Tool(
         name="indigo_abort_exposure",
@@ -827,10 +835,28 @@ TOOLS = [
 # ── Tool handlers ───────────────────────────────────────────────────────────
 
 
+_capture_locks: WeakValueDictionary[tuple[str, int, str], asyncio.Lock] = WeakValueDictionary()
+
+
 async def handle_tool(
     client: IndigoClient, tool_name: str, arguments: dict[str, Any]
-) -> list[TextContent]:
+) -> list[TextContent | ImageContent]:
     """Dispatch tool call to the appropriate handler."""
+
+    if tool_name in ("indigo_capture_preview", "indigo_capture_image"):
+        try:
+            device = arguments["device"]
+            key = (client.host, client.port, device)
+            lock = _capture_locks.get(key)
+            if lock is None:
+                lock = _capture_locks[key] = asyncio.Lock()
+            async with lock:
+                if tool_name == "indigo_capture_image":
+                    return [TextContent(type="text", text=await _handle_capture_image(client, arguments))]
+                data = await capture_preview(client, device, float(arguments["exposure"]))
+                return [ImageContent(type="image", data=base64.b64encode(data).decode("ascii"), mimeType="image/jpeg")]
+        except Exception as exc:
+            return [TextContent(type="text", text=f"Error: {exc}")]
 
     handlers = {
         "indigo_list_devices": _handle_list_devices,
@@ -839,7 +865,7 @@ async def handle_tool(
         "indigo_set_switch": _handle_set_switch,
         "indigo_set_number": _handle_set_number,
         "indigo_set_text": _handle_set_text,
-        "indigo_capture_image": _handle_capture_image,
+
         "indigo_abort_exposure": _handle_abort_exposure,
         "indigo_slew": _handle_slew,
         "indigo_park": _handle_park,

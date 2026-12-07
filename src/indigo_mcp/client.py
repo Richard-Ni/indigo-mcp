@@ -6,7 +6,7 @@ import asyncio
 import codecs
 import json
 import logging
-from typing import AsyncIterator
+from collections.abc import AsyncGenerator
 
 from .protocol import (
     INDIGO_VERSION_2_0,
@@ -110,7 +110,7 @@ class IndigoClient:
 
     async def listen(
         self, timeout: float = 5.0
-    ) -> AsyncIterator[Property | str]:
+    ) -> AsyncGenerator[Property | str, None]:
         """Generator yielding parsed INDIGO messages.
 
         Yields:

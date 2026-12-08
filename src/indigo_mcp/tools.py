@@ -12,6 +12,7 @@ from mcp.types import Tool, TextContent, ImageContent
 from .capture_preview import capture_preview
 from .client import IndigoClient
 from .mount_status import inspect_mount_status
+from .plate_solve import plate_solve
 from .protocol import Property, PropertyState, parse_device_interface
 
 
@@ -53,6 +54,15 @@ def _fmt_property(prop: Property) -> dict[str, Any]:
 # ── Tool registry ───────────────────────────────────────────────────────────
 
 TOOLS = [
+    Tool(
+        name="indigo_plate_solve",
+        description="Capture once with the related Imager Agent using the configured solver exposure. Return fresh WCS without syncing or moving the mount.",
+        inputSchema={"type": "object", "additionalProperties": False, "properties": {
+            "device": {"type": "string", "default": "Plate Solve Agent"},
+            "timeout": {"type": "number", "exclusiveMinimum": 0, "maximum": 900, "default": 180,
+                        "description": "Seconds to wait after preflight; no retry or abort on timeout."},
+        }},
+    ),
     Tool(
         name="indigo_list_devices",
         description="List all connected INDIGO devices with their interface types and connection status.",
@@ -859,6 +869,7 @@ async def handle_tool(
             return [TextContent(type="text", text=f"Error: {exc}")]
 
     handlers = {
+        "indigo_plate_solve": plate_solve,
         "indigo_list_devices": _handle_list_devices,
         "indigo_get_property": _handle_get_property,
         "indigo_mount_status_report": _handle_mount_status_report,

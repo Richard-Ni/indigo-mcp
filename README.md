@@ -45,6 +45,7 @@ indigo-mcp --host 192.168.1.100 --port 7624 --ws
 | `indigo_connect_device` | Connect to a device |
 | `indigo_disconnect_device` | Disconnect from a device |
 | `indigo_capture_image` | Take an exposure with a CCD |
+| `indigo_plate_solve` | Capture once and return fresh WCS without syncing or moving the mount |
 | `indigo_abort_exposure` | Abort an ongoing exposure |
 | `indigo_slew` | Slew telescope to RA/Dec coordinates |
 | `indigo_park` | Park the telescope |
@@ -58,6 +59,15 @@ indigo-mcp --host 192.168.1.100 --port 7624 --ws
 | `indigo_script_run` | Run an inline JS snippet (e.g. launch a Sequencer.js sequence) |
 | `indigo_script_delete` | Delete a stored script |
 | `indigo_script_monitor` | Monitor script execution: state changes, log messages, watched properties |
+
+Call `indigo_plate_solve` with `{}` for the default `Plate Solve Agent`, or
+`{"device":"Plate Solve Agent","timeout":240}`. Select a single related Imager
+Agent with an idle, connected main camera. The solver uses its existing exposure
+setting; it does not change settings, sync, or slew. A successful response gives
+`ra_hours`, `dec_deg`, `epoch_year` (0 for JNow), `epoch`, `width_deg`,
+`height_deg` and `angle_deg`. The wait after preflight defaults to 180 seconds.
+On timeout no abort or retry is sent: inspect the agent before starting again.
+Use an exclusive capture window; external clients do not share the tool's lock.
 
 ## Project Structure
 

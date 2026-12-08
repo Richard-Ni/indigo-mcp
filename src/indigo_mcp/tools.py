@@ -13,6 +13,7 @@ from .capture_preview import capture_preview
 from .client import IndigoClient
 from .mount_status import inspect_mount_status
 from .plate_solve import plate_solve
+from .visibility import sky_visibility
 from .protocol import Property, PropertyState, parse_device_interface
 
 
@@ -54,6 +55,16 @@ def _fmt_property(prop: Property) -> dict[str, Any]:
 # ── Tool registry ───────────────────────────────────────────────────────────
 
 TOOLS = [
+    Tool(
+        name="indigo_sky_visibility",
+        description="Read the selected mount's site and report the geometric visible hemisphere. Optionally test a J2000 RA/Dec pair. No hardware changes.",
+        inputSchema={"type": "object", "additionalProperties": False, "properties": {
+            "agent_device": {"type": "string", "default": "Mount Agent"},
+            "ra_hours": {"type": "number", "minimum": 0, "exclusiveMaximum": 24},
+            "dec_deg": {"type": "number", "minimum": -90, "maximum": 90},
+            "at": {"type": "string", "format": "date-time", "description": "ISO timestamp with timezone; defaults to current UTC."},
+        }},
+    ),
     Tool(
         name="indigo_plate_solve",
         description="Capture once with the related Imager Agent using the configured solver exposure. Return fresh WCS without syncing or moving the mount.",
@@ -870,6 +881,7 @@ async def handle_tool(
 
     handlers = {
         "indigo_plate_solve": plate_solve,
+        "indigo_sky_visibility": sky_visibility,
         "indigo_list_devices": _handle_list_devices,
         "indigo_get_property": _handle_get_property,
         "indigo_mount_status_report": _handle_mount_status_report,

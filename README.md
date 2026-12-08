@@ -46,6 +46,7 @@ indigo-mcp --host 192.168.1.100 --port 7624 --ws
 | `indigo_disconnect_device` | Disconnect from a device |
 | `indigo_capture_image` | Take an exposure with a CCD |
 | `indigo_plate_solve` | Capture once and return fresh WCS without syncing or moving the mount |
+| `indigo_sky_visibility` | Read the mount site and compute the visible sky or check a J2000 target |
 | `indigo_abort_exposure` | Abort an ongoing exposure |
 | `indigo_slew` | Slew telescope to RA/Dec coordinates |
 | `indigo_park` | Park the telescope |
@@ -68,6 +69,14 @@ setting; it does not change settings, sync, or slew. A successful response gives
 `height_deg` and `angle_deg`. The wait after preflight defaults to 180 seconds.
 On timeout no abort or retry is sent: inspect the agent before starting again.
 Use an exclusive capture window; external clients do not share the tool's lock.
+
+Call `indigo_sky_visibility` with `{}` for the current zenith and 24 horizon
+points (azimuth from north through east, every 15 degrees). Pass a pair such
+as `{"ra_hours":3.773389,"dec_deg":24.113889}` to also get geometric altitude,
+azimuth and `above_horizon` for a J2000 target. Optional `at` accepts a timestamp
+with a UTC offset; otherwise the MCP host's current UTC is used. The site comes
+from the physical mount selected by `agent_device` (default `Mount Agent`).
+The test is strictly altitude > 0, not a terrain, weather or slew safety check.
 
 ## Project Structure
 

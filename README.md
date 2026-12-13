@@ -46,6 +46,7 @@ indigo-mcp --host 192.168.1.100 --port 7624 --ws
 | `indigo_disconnect_device` | Disconnect from a device |
 | `indigo_capture_image` | Take an exposure with a CCD |
 | `indigo_plate_solve` | Capture once and return fresh WCS without syncing or moving the mount |
+| `indigo_polar_axis_test` | Preview or measure the polar axis with three eight-point declination rings |
 | `indigo_sky_visibility` | Read the mount site and compute the visible sky or check a J2000 target |
 | `indigo_abort_exposure` | Abort an ongoing exposure |
 | `indigo_slew` | Slew telescope to RA/Dec coordinates |

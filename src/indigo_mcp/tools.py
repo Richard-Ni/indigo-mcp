@@ -13,6 +13,7 @@ from .capture_preview import capture_preview
 from .client import IndigoClient
 from .mount_status import inspect_mount_status
 from .plate_solve import plate_solve
+from .polar_survey import survey as polar_survey
 from .visibility import sky_visibility
 from .protocol import Property, PropertyState, parse_device_interface
 
@@ -55,6 +56,15 @@ def _fmt_property(prop: Property) -> dict[str, Any]:
 # ── Tool registry ───────────────────────────────────────────────────────────
 
 TOOLS = [
+    Tool(
+        name="indigo_polar_axis_test",
+        description="Preview a three-ring polar alignment survey. execute=true slews an already unparked mount to 24 positions, solves 1s images, fits the polar axis, then parks. Use an exclusive observing window.",
+        inputSchema={"type":"object", "additionalProperties":False,"properties":{
+            "execute":{"type":"boolean","default":False},
+            "pressure_hpa":{"type":"number","minimum":100,"maximum":1100,"description":"Actual station pressure, not sea-level pressure. Required for execution."},
+            "temp_c":{"type":"number","minimum":-80,"maximum":60,"description":"Ambient temperature, required for execution."},
+        }},
+    ),
     Tool(
         name="indigo_sky_visibility",
         description="Read the selected mount's site and report the geometric visible hemisphere. Optionally test a J2000 RA/Dec pair. No hardware changes.",
@@ -881,6 +891,7 @@ async def handle_tool(
 
     handlers = {
         "indigo_plate_solve": plate_solve,
+        "indigo_polar_axis_test": polar_survey,
         "indigo_sky_visibility": sky_visibility,
         "indigo_list_devices": _handle_list_devices,
         "indigo_get_property": _handle_get_property,

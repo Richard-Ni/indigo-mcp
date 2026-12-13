@@ -30,7 +30,7 @@ def solution(prop):
     return result
 
 
-async def plate_solve(client, args):
+async def plate_solve(client, args, *, timing=None):
     agent = args.get('device', 'Plate Solve Agent')
     timeout = args.get('timeout', 180)
     if type(timeout) not in (int, float) or not 0 < timeout <= 900:
@@ -72,6 +72,8 @@ async def plate_solve(client, args):
         ctrl = await read(agent, PROCESS)
         if 'SOLVE' not in ctrl or any(ctrl.values()):
             raise RuntimeError(f'{agent} busy or SOLVE unavailable')
+        if timing is not None:
+            await timing.prepare(client, imager, camera)
 
         async def observe():
             started = computing = False
@@ -81,7 +83,11 @@ async def plate_solve(client, args):
             async with aclosing(client.listen(timeout=timeout)) as events:
                 await client.set_switch(agent, PROCESS, {'SOLVE': True})
                 async for p in events:
-                    if not isinstance(p, Property) or p.is_definition or p.device != agent or p.name not in (PROCESS, WCS):
+                    if not isinstance(p, Property):
+                        continue
+                    if timing is not None:
+                        timing.observe(p, started)
+                    if p.is_definition or p.device != agent or p.name not in (PROCESS, WCS):
                         continue
                     state = p.state.value
                     if state == 'Alert':
@@ -98,6 +104,8 @@ async def plate_solve(client, args):
                     elif started and p.name == PROCESS and state == 'Ok':
                         if result is None:
                             raise RuntimeError('Solve completed without fresh WCS')
+                        if timing is not None:
+                            result.update(timing.result())
                         return json.dumps(result)
             raise RuntimeError('Timeout or connection closed before solve completed; no retry')
 

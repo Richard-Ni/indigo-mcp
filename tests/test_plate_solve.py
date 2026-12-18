@@ -21,7 +21,7 @@ EXPECTED = dict(ra_hours=12.375, dec_deg=-33.125, epoch_year=2000,
 
 
 def vector(device, name, state, items, definition=False, message=''):
-    switch = name in {START, 'FILTER_RELATED_AGENT_LIST', 'FILTER_CCD_LIST', 'CONNECTION'}
+    switch = name in {START, 'FILTER_RELATED_AGENT_LIST', 'FILTER_CCD_LIST', 'CONNECTION', 'MOUNT_TRACKING'}
     kind = ('def' if definition else 'set') + ('Switch' if switch else 'Number') + 'Vector'
     payload = dict(device=device, name=name, state=state, message=message,
                    items=[dict(name=k, value=v) for k, v in items.items()])

@@ -43,6 +43,9 @@ class IndigoClient:
 
     async def connect(self) -> None:
         """Open TCP connection to INDIGO server."""
+        # Drop any partial message from a previous session.
+        self._buffer = ""
+        self._decoder = codecs.getincrementaldecoder("utf-8")()
         self._reader, self._writer = await asyncio.open_connection(
             self.host, self.port
         )
@@ -50,11 +53,17 @@ class IndigoClient:
 
     async def disconnect(self) -> None:
         """Close the connection."""
-        if self._writer:
-            self._writer.close()
-            await self._writer.wait_closed()
-            self._writer = None
-            self._reader = None
+        writer = self._writer
+        self._writer = None
+        self._reader = None
+        self._buffer = ""
+        self._decoder = codecs.getincrementaldecoder("utf-8")()
+        if writer:
+            try:
+                writer.close()
+                await writer.wait_closed()
+            except Exception as exc:  # noqa: BLE001 - a dead socket must not block cleanup
+                logger.debug("Ignoring close error: %r", exc)
             logger.info("Disconnected from INDIGO")
 
     async def __aenter__(self) -> IndigoClient:

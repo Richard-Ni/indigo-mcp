@@ -25,6 +25,7 @@ def rig(*runs):
         prop(d, dev, 'MOUNT_PARK', {'PARKED': False, 'UNPARKED': True})
         prop(d, dev, MODE, {'TRACK': True, 'SYNC': False, 'SLEW': False})
         prop(d, dev, EQ, {'RA': 1, 'DEC': 33})
+    prop(d, MOUNT, 'MOUNT_TRACKING', {'ON': True, 'OFF': False})
     prop(d, 'Guider Agent', START, {'GUIDING': False})
     prop(d, AGENT, START, {'SLEW': False})
     prop(d, 'Scripting Agent', 'SEQUENCE_STATE', {'STEP': -1})
@@ -37,6 +38,18 @@ async def test_readonly_preflight():
     d = rig()
     assert await preflight(d) == dict(mount=MOUNT, camera=CAMERA, latitude_deg=31, longitude_deg=-90)
     assert not d.writes
+
+
+async def test_preflight_tolerates_alert_left_by_failed_solve():
+    from indigo_mcp.polar_capture import preflight
+    d = rig()
+    prop(d, SOLVER, 'AGENT_START_PROCESS', {'SOLVE': False, 'SYNC': False}, 'Alert')
+    prop(d, SOLVER, 'AGENT_PLATESOLVER_WCS', {'RA': 0, 'DEC': 0}, 'Alert')
+    assert await preflight(d) == dict(mount=MOUNT, camera=CAMERA, latitude_deg=31, longitude_deg=-90)
+    assert not d.writes
+    prop(d, SOLVER, 'AGENT_START_PROCESS', {'SOLVE': True, 'SYNC': False}, 'Alert')
+    with pytest.raises(RuntimeError):
+        await preflight(d)
 
 
 @pytest.mark.parametrize('dev,name,items,state', [
@@ -78,6 +91,27 @@ def timed_run(pairs, camera=CAMERA):
     events = run_events()
     events[1:1] = [vector(camera, 'CCD_EXPOSURE', s, {'EXPOSURE': v}) for s, v in pairs]
     return events
+
+
+async def test_slew_enables_sidereal_tracking():
+    from indigo_mcp.polar_capture import preflight, slew_settle
+    d = rig()
+    prop(d, MOUNT, 'MOUNT_TRACKING', {'ON': False, 'OFF': True})
+    original_send = d.send_raw
+
+    async def send_raw(data):
+        await original_send(data)
+        text = data.decode() if isinstance(data, bytes) else data
+        if 'MOUNT_TRACKING' in text:
+            prop(d, MOUNT, 'MOUNT_TRACKING', {'ON': True, 'OFF': False})
+
+    d.send_raw = send_raw
+    site = await preflight(d)
+    for state in ('Busy', 'Ok'):
+        for dev in (AGENT, MOUNT):
+            d.pending.append(vector(dev, EQ, state, {'RA': 2, 'DEC': 44}))
+    await slew_settle(d, site, 2, 44)
+    assert ('newSwitchVector', MOUNT, 'MOUNT_TRACKING', {'ON': True}) in d.writes
 
 
 async def test_one_timed_solve():

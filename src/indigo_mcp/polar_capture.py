@@ -89,6 +89,11 @@ async def _snapshot(client, *, require_one_second=False, target=None):
             old = await lookup(dev, PROCESS)
             if old and old.state.value == 'Alert' and _items(old) == {'SLEW':False,'SYNC':False}:
                 continue
+        if dev == SOLVER:
+            old = await lookup(dev, PROCESS)
+            # A failed solve leaves the solver flag in Alert with nothing running.
+            if old and old.state.value == 'Alert' and not any(_items(old).values()):
+                continue
         if any((await read(dev, PROCESS, idle=True)).values()):
             raise RuntimeError(f'{dev} process active')
     if await lookup('Scripting Agent', 'SEQUENCE_STATE') is not None:
@@ -100,7 +105,9 @@ async def _snapshot(client, *, require_one_second=False, target=None):
     await read(camera, 'CCD_EXPOSURE', idle=True)
     if await lookup(camera, 'CCD_STREAMING') is not None:
         await read(camera, 'CCD_STREAMING', idle=True)
-    await read(SOLVER, WCS, idle=True)
+    wcs_prop = await lookup(SOLVER, WCS)
+    if wcs_prop is None or wcs_prop.state.value != 'Alert':
+        await read(SOLVER, WCS, idle=True)
     if require_one_second:
         _one_second((await read(SOLVER, 'AGENT_PLATESOLVER_EXPOSURE')).get('EXPOSURE'))
     geo = await read(mount, 'GEOGRAPHIC_COORDINATES')
@@ -119,6 +126,34 @@ def _at_target(coords, target):
 def _same_site(actual, site):
     if any(v != site[k] for k, v in actual.items()):
         raise RuntimeError('Equipment selection or site changed')
+
+
+async def ensure_tracking(client, site):
+    """A GOTO only keeps tracking when it was on before: turn sidereal tracking on.
+
+    Without tracking the mount stands still, the reported coordinates drift at
+    the sidereal rate and a one second exposure trails its stars.
+    """
+    mount = site['mount']
+    rows = await client.request_and_collect(device=mount, prop_name='MOUNT_TRACKING', collect_timeout=3)
+    if not rows:
+        raise RuntimeError(f'{mount}.MOUNT_TRACKING: no response')
+    prop = rows[-1]
+    items = _items(prop)
+    if prop.state.value == 'Ok' and items.get('ON') is True:
+        return
+    await client.set_switch(mount, 'MOUNT_TRACKING', {'ON': True})
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 15
+    while loop.time() < deadline:
+        await asyncio.sleep(1)
+        rows = await client.request_and_collect(device=mount, prop_name='MOUNT_TRACKING', collect_timeout=3)
+        if not rows:
+            continue
+        prop = rows[-1]
+        if prop.state.value == 'Ok' and _items(prop).get('ON') is True:
+            return
+    raise RuntimeError('Mount tracking did not turn on')
 
 
 def _guard_selection(p, site):
@@ -163,6 +198,7 @@ async def slew_settle(client, site, ra_hours, dec_deg):
                         break
             else:
                 raise RuntimeError('No physical slew completion; no retry')
+        await ensure_tracking(client, site)
         # Fresh agent and physical position after a quiet interval.
         await asyncio.sleep(1)
         _same_site(await _snapshot(client, target=target), site)

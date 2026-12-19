@@ -1,11 +1,30 @@
 {
-  "comment": "远程台设备配置表：name=报告里用的设备名，nova_id=Nova 设备 ID，mount_driver=Mount Agent.FILTER_MOUNT_LIST 里的赤道仪驱动条目名（哈巴湖为 SynScan，其余为 LX200/Pulsar；null 表示未核实，列表唯一候选时自动选）",
+  "comment": "远程台设备配置表：name=报告里用的设备名，nova_id=Nova 设备 ID，mount_driver=Mount Agent.FILTER_MOUNT_LIST 里的赤道仪驱动条目名（哈巴湖为 SynScan，其余为 LX200/Pulsar）；null 表示未核实，列表唯一候选时自动选",
   "devices": [
-    {"name": "gemini", "nova_id": "CAM-6f52bed3cb4bcaec", "mount_driver": "Mount LX200"},
-    {"name": "gemini-svbony", "nova_id": "CAM-44bcb77ca23b6dd3", "mount_driver": "Mount LX200"},
-    {"name": "gemini-zwx", "nova_id": "CAM-d52a0cb615ab99db", "mount_driver": "Mount LX200"},
-    {"name": "702nana-哈巴湖", "nova_id": "CAM-d745e5ae851a5429", "mount_driver": "Mount SynScan"},
-    {"name": "哈巴湖2号", "nova_id": "CAM-0db915cecf2477e6", "mount_driver": null},
-    {"name": "xingjiang 新疆台 BossXJ", "nova_id": "CAM-6b96a076ad67978f", "mount_driver": "Mount LX200"}
+    {
+      "name": "gemini",
+      "nova_id": "CAM-6f52bed3cb4bcaec",
+      "mount_driver": "Mount LX200"
+    },
+    {
+      "name": "gemini-svbony",
+      "nova_id": "CAM-44bcb77ca23b6dd3",
+      "mount_driver": "Mount LX200"
+    },
+    {
+      "name": "gemini-zwx",
+      "nova_id": "CAM-d52a0cb615ab99db",
+      "mount_driver": "Mount LX200"
+    },
+    {
+      "name": "702nana-哈巴湖",
+      "nova_id": "CAM-d745e5ae851a5429",
+      "mount_driver": "Mount SynScan"
+    },
+    {
+      "name": "xingjiang 新疆台 BossXJ",
+      "nova_id": "CAM-6b96a076ad67978f",
+      "mount_driver": "Mount LX200"
+    }
   ]
 }

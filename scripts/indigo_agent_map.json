@@ -1,31 +1,122 @@
 {
   "comment": "INDIGO 设备驱动 -> Agent / FILTER_*_LIST 映射表。规范：设备驱动必须由所属 Agent 在 FILTER_*_LIST 中选中并连接（底层 CONNECTION 直接连不算 Agent 托管）。同一驱动可能在多个 Agent 的列表中出现（如 Mount LX200 (rotator) 同时在 Mount Agent 与 Imager Agent 的 FILTER_ROTATOR_LIST），以设备实际被哪个 Agent 选中为准；脚本可先查各 Agent 的 FILTER_*_LIST 现值再决定。",
   "by_class": {
-    "mount": {"agent": "Mount Agent", "filter": "FILTER_MOUNT_LIST"},
-    "main_camera": {"agent": "Imager Agent", "filter": "FILTER_CCD_LIST"},
-    "guide_camera": {"agent": "Guider Agent", "filter": "FILTER_CCD_LIST", "requires_first": ["EDS Camera"]},
-    "guider": {"agent": "Guider Agent", "filter": "FILTER_GUIDER_LIST"},
-    "focuser": {"agent": "Imager Agent", "filter": "FILTER_FOCUSER_LIST"},
-    "rotator": {"agent": "Mount Agent", "filter": "FILTER_ROTATOR_LIST", "alt": {"agent": "Imager Agent", "filter": "FILTER_ROTATOR_LIST"}},
-    "filter_wheel": {"agent": "Imager Agent", "filter": "FILTER_WHEEL_LIST"},
-    "aux": {"agent": "Imager Agent", "filter": "FILTER_AUX_1_LIST"},
-    "dome": {"agent": "Mount Agent", "filter": "FILTER_DOME_LIST"},
-    "gps": {"agent": "Mount Agent", "filter": "FILTER_GPS_LIST"},
-    "joystick": {"agent": "Mount Agent", "filter": "FILTER_JOYSTICK_LIST"}
+    "mount": {
+      "agent": "Mount Agent",
+      "filter": "FILTER_MOUNT_LIST"
+    },
+    "main_camera": {
+      "agent": "Imager Agent",
+      "filter": "FILTER_CCD_LIST"
+    },
+    "guide_camera": {
+      "agent": "Guider Agent",
+      "filter": "FILTER_CCD_LIST",
+      "requires_first": [
+        "EDS Camera"
+      ]
+    },
+    "guider": {
+      "agent": "Guider Agent",
+      "filter": "FILTER_GUIDER_LIST"
+    },
+    "focuser": {
+      "agent": "Imager Agent",
+      "filter": "FILTER_FOCUSER_LIST"
+    },
+    "rotator": {
+      "agent": "Mount Agent",
+      "filter": "FILTER_ROTATOR_LIST",
+      "alt": {
+        "agent": "Imager Agent",
+        "filter": "FILTER_ROTATOR_LIST"
+      }
+    },
+    "filter_wheel": {
+      "agent": "Imager Agent",
+      "filter": "FILTER_WHEEL_LIST"
+    },
+    "aux": {
+      "agent": "Imager Agent",
+      "filter": "FILTER_AUX_1_LIST"
+    },
+    "dome": {
+      "agent": "Mount Agent",
+      "filter": "FILTER_DOME_LIST"
+    },
+    "gps": {
+      "agent": "Mount Agent",
+      "filter": "FILTER_GPS_LIST"
+    },
+    "joystick": {
+      "agent": "Mount Agent",
+      "filter": "FILTER_JOYSTICK_LIST"
+    }
   },
   "drivers": {
-    "Mount LX200": {"agent": "Mount Agent", "filter": "FILTER_MOUNT_LIST", "class": "mount"},
-    "Mount SynScan": {"agent": "Mount Agent", "filter": "FILTER_MOUNT_LIST", "class": "mount"},
-    "Mount LX200 (guider)": {"agent": "Guider Agent", "filter": "FILTER_GUIDER_LIST", "class": "guider"},
-    "Mount LX200 (rotator)": {"agent": "Mount Agent", "filter": "FILTER_ROTATOR_LIST", "class": "rotator",
-                               "alt": {"agent": "Imager Agent", "filter": "FILTER_ROTATOR_LIST"}},
-    "Mount LX200 (focuser)": {"agent": "Imager Agent", "filter": "FILTER_FOCUSER_LIST", "class": "focuser"},
-    "Mount LX200 (aux)": {"agent": "Imager Agent", "filter": "FILTER_AUX_1_LIST", "class": "aux"},
-    "EDS Camera": {"agent": "Imager Agent", "filter": "FILTER_CCD_LIST", "class": "main_camera"},
-    "EDS Guide Camera": {"agent": "Guider Agent", "filter": "FILTER_CCD_LIST", "class": "guide_camera",
-                          "requires_first": ["EDS Camera"],
-                          "note": "gemini-svbony 上须先连接 EDS Camera，否则 EDS Guide Camera 的 CONNECTION 为 Alert"},
-    "EDS Lens Focuser": {"agent": "Imager Agent", "filter": "FILTER_FOCUSER_LIST", "class": "focuser"}
+    "Mount LX200": {
+      "agent": "Mount Agent",
+      "filter": "FILTER_MOUNT_LIST",
+      "class": "mount"
+    },
+    "Mount SynScan": {
+      "agent": "Mount Agent",
+      "filter": "FILTER_MOUNT_LIST",
+      "class": "mount"
+    },
+    "Mount LX200 (guider)": {
+      "agent": "Guider Agent",
+      "filter": "FILTER_GUIDER_LIST",
+      "class": "guider"
+    },
+    "Mount LX200 (rotator)": {
+      "agent": "Mount Agent",
+      "filter": "FILTER_ROTATOR_LIST",
+      "class": "rotator",
+      "alt": {
+        "agent": "Imager Agent",
+        "filter": "FILTER_ROTATOR_LIST"
+      }
+    },
+    "Mount LX200 (focuser)": {
+      "agent": "Imager Agent",
+      "filter": "FILTER_FOCUSER_LIST",
+      "class": "focuser"
+    },
+    "Mount LX200 (aux)": {
+      "agent": "Imager Agent",
+      "filter": "FILTER_AUX_1_LIST",
+      "class": "aux"
+    },
+    "EDS Camera": {
+      "agent": "Imager Agent",
+      "filter": "FILTER_CCD_LIST",
+      "class": "main_camera"
+    },
+    "EDS Guide Camera": {
+      "agent": "Guider Agent",
+      "filter": "FILTER_CCD_LIST",
+      "class": "guide_camera",
+      "requires_first": [
+        "EDS Camera"
+      ],
+      "note": "gemini-svbony 上须先连接 EDS Camera，否则 EDS Guide Camera 的 CONNECTION 为 Alert"
+    },
+    "EDS Lens Focuser": {
+      "agent": "Imager Agent",
+      "filter": "FILTER_FOCUSER_LIST",
+      "class": "focuser"
+    },
+    "Mount SynScan (guider)": {
+      "agent": "Guider Agent",
+      "filter": "FILTER_GUIDER_LIST",
+      "class": "guider",
+      "note": "SynScan 台（哈巴湖）的导星接口名是 Mount SynScan (guider)，不是 LX200"
+    }
   },
-  "verified_on": "2026-12-20 gemini-svbony（CAM-44bcb77ca23b6dd3）：Mount Agent.FILTER_MOUNT_LIST=Mount LX200；Mount Agent.FILTER_ROTATOR_LIST=Mount LX200 (rotator)；Imager Agent.FILTER_CCD_LIST=EDS Camera；Imager Agent.FILTER_FOCUSER_LIST=EDS Lens Focuser；Guider Agent.FILTER_CCD_LIST=EDS Guide Camera；Guider Agent.FILTER_GUIDER_LIST=Mount LX200 (guider)"
+  "verified_on": "2026-12-20 gemini-svbony（CAM-44bcb77ca23b6dd3）与 702nana-哈巴湖（CAM-d745e5ae851a5429）实测",
+  "site_notes": {
+    "gemini-svbony": "Mount LX200 + Mount LX200 (guider)/(rotator)/(focuser)/(aux)；EDS Camera、EDS Guide Camera、EDS Lens Focuser",
+    "702nana-哈巴湖": "只有 Mount SynScan + Mount SynScan (guider)；没有 rotator/focuser/aux 子驱动（FILTER_ROTATOR_LIST 只有 NONE）；EDS Camera/EDS Guide Camera/EDS Lens Focuser 设备存在但通常未连接（各 Agent 的 FILTER_* 均为 NONE=true）"
+  }
 }

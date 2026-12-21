@@ -101,12 +101,10 @@ def diff_states(prev: dict, cur: dict) -> list[dict]:
 
 
 def render(now: dt.datetime, changes: list[dict]) -> str:
-    lines = [f"远程台设备状态变化（{now:%Y-%m-%d %H:%M} CST）："]
+    lines = []
     for ch in changes:
-        if ch["online"]:
-            lines.append(f"- 🟢 {ch['name']} 已上线（{ch['detail']}）")
-        else:
-            lines.append(f"- 🔴 {ch['name']} 已下线（{ch['detail']}）")
+        state = "上线" if ch["online"] else "下线"
+        lines.append(f"{ch['name']} {state}")
     return "\n".join(lines)
 
 

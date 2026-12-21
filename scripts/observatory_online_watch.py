@@ -101,7 +101,9 @@ def diff_states(prev: dict, cur: dict) -> list[dict]:
 
 
 def render(now: dt.datetime, changes: list[dict]) -> str:
-    stamp = now.astimezone(TZ).strftime("%Y-%m-%d %H:%M")
+    stamp_cst = now.astimezone(TZ).strftime("%Y-%m-%d %H:%M")
+    stamp_utc = now.astimezone(dt.timezone.utc).strftime("%Y-%m-%d %H:%M")
+    stamp = f"北京时间 {stamp_cst}，UTC {stamp_utc}"
     lines = []
     for ch in changes:
         state = "上线" if ch["online"] else "下线"

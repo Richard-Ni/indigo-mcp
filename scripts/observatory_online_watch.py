@@ -101,10 +101,11 @@ def diff_states(prev: dict, cur: dict) -> list[dict]:
 
 
 def render(now: dt.datetime, changes: list[dict]) -> str:
+    stamp = now.astimezone(TZ).strftime("%Y-%m-%d %H:%M")
     lines = []
     for ch in changes:
         state = "上线" if ch["online"] else "下线"
-        lines.append(f"{ch['name']} {state}")
+        lines.append(f"{ch['name']} {state}（{stamp}）")
     return "\n".join(lines)
 
 

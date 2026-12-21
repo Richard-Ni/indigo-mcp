@@ -40,5 +40,5 @@ def test_render_lists_changes_without_ports():
         {"name": "gemini-svbony", "online": False, "detail": "indigo-port 返回 HTTP 409"},
         {"name": "gemini-zwx", "online": True, "detail": "INDIGO 可连接"},
     ])
-    assert text == "gemini-svbony 下线\ngemini-zwx 上线"
+    assert text == "gemini-svbony 下线（2026-12-21 16:05）\ngemini-zwx 上线（2026-12-21 16:05）"
     assert "127.0.0.1" not in text and "19002" not in text and "HTTP" not in text

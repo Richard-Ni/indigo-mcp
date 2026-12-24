@@ -159,7 +159,8 @@ def render(now: dt.datetime, changes: list[dict]) -> str:
 
 
 def decide(prev_state: dict, results: dict, now: dt.datetime, ip: str | None,
-           cooldown_minutes: float = 15.0, multi_threshold: int = 2) -> dict:
+           cooldown_minutes: float = 15.0, multi_threshold: int = 2,
+           egress_checked: bool = True) -> dict:
     """根据上一状态与本轮探测结果决定新状态和要通知的变化（纯函数，便于测试）。
 
     prev_state: {"devices": {...}, "egress_ip": str|None, "egress_changed_at": iso|None,
@@ -184,7 +185,7 @@ def decide(prev_state: dict, results: dict, now: dt.datetime, ip: str | None,
         except Exception:  # noqa: BLE001
             cooling = False
     # 查不到出口 IP（本机出网本身有问题）时同样不把失败判成设备下线
-    unverified_network = cooling or not ip
+    unverified_network = cooling or (egress_checked and not ip)
 
     cur_devices: dict = {}
     changes: list[dict] = []
@@ -282,7 +283,8 @@ def main(argv: list[str] | None = None) -> int:
         results[dev["name"]] = probe_device(dev["nova_id"], base=args.nova_base,
                                             attempts=args.attempts, retry_delay=args.retry_delay)
 
-    outcome = decide(prev_state, results, now, ip, cooldown_minutes=args.cooldown_minutes)
+    outcome = decide(prev_state, results, now, ip, cooldown_minutes=args.cooldown_minutes,
+                     egress_checked=not args.no_egress_check)
 
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps({

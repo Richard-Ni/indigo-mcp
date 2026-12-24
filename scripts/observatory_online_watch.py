@@ -183,6 +183,8 @@ def decide(prev_state: dict, results: dict, now: dt.datetime, ip: str | None,
             cooling = (now - dt.datetime.fromisoformat(changed_at)) < dt.timedelta(minutes=cooldown_minutes)
         except Exception:  # noqa: BLE001
             cooling = False
+    # 查不到出口 IP（本机出网本身有问题）时同样不把失败判成设备下线
+    unverified_network = cooling or not ip
 
     cur_devices: dict = {}
     changes: list[dict] = []
@@ -216,10 +218,10 @@ def decide(prev_state: dict, results: dict, now: dt.datetime, ip: str | None,
                 changes.append({"name": name, "online": True, "detail": detail})
         elif not was:
             cur_devices[name] = entry
-        elif cooling:
+        elif unverified_network:
             cur_devices[name] = dict(before, kind=kind,
-                                     note=f"出口 IP 变更冷却中，忽略本轮失败（{detail}）")
-            reasons.append(f"{name}: suppressed during egress-IP cooldown ({detail})")
+                                     note=f"本机出口不可确认（IP 变更冷却中或查不到出口 IP），忽略本轮失败（{detail}）")
+            reasons.append(f"{name}: suppressed (egress unverified: cooling={cooling}, ip={ip}; {detail})")
         elif batch and name not in pending:
             pending[name] = {"since": now.isoformat(timespec="seconds"), "detail": detail, "kind": kind}
             cur_devices[name] = dict(before, kind=kind,

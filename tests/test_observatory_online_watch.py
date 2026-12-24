@@ -118,3 +118,9 @@ def test_recovery_clears_pending_and_notifies():
     assert out["changes"] == []
     assert out["pending_offline"] == {}
     assert out["decision"] == "silent"
+
+def test_unknown_egress_ip_suppresses_offline():
+    prev = _state({"a": True}, ip="1.1.1.1")
+    out = decide(prev, _res(a="down"), NOW, None)
+    assert out["changes"] == []
+    assert out["devices"]["a"]["online"] is True
